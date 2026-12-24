@@ -1,9 +1,7 @@
 import csv
 import io
 
-from bank_api.schemas import EXPECTED_HEADERS
-
-
+from .schemas import EXPECTED_HEADERS
 class CSVFormatError(ValueError):
     pass
 

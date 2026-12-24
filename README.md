@@ -54,3 +54,17 @@ Run each service in a separate terminal.
 ## Project Status
 
 Under development. Initial environment setup is complete.
+
+## Database Test Environment
+
+After starting PostgreSQL, create the dedicated test
+database user:
+
+    python scripts/setup_test_db.py
+
+Run the automated tests:
+
+    pytest -q
+
+Tests use a separate PostgreSQL database and do not
+modify application data.

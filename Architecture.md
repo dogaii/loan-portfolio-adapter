@@ -55,3 +55,12 @@ CSV Upload
 The development environment, two database connections
 and project skeletons are ready. Business functionality
 will be implemented in the following milestones.
+
+
+## Warehouse import and validation
+
+The adapter reads one published version over HTTP, passes bounded pages to
+Rust and checks payment references against the candidate loans. The current
+portfolio changes only after both files pass validation. See the
+[normalization rules](docs/VALIDATION_RULES.md) and
+[warehouse design and operator commands](docs/WAREHOUSE.md).

@@ -66,3 +66,14 @@ class TenantAPIKey(models.Model):
 
     def __str__(self):
         return f"API key for {self.tenant_id}"
+
+
+# Register the warehouse models with the existing adapter app.
+from .warehouse.models import (  # noqa: E402, F401
+    Loan,
+    Payment,
+    StagedLoan,
+    StagedPayment,
+    SyncRun,
+    WarehouseState,
+)

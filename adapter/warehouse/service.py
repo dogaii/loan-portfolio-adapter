@@ -112,8 +112,10 @@ def sync_portfolio(
         findings = Findings(run)
         try:
             _process(run, findings, page_size, expected_version)
-        except BankClientError:
-            findings.add("ERROR", "BANK_READ_FAILED")
+        except BankClientError as error:
+            # A missing first snapshot is different from a missing data page.
+            empty = error.status_code == 404 and run.source_version is None
+            findings.add("ERROR", "NO_SNAPSHOT" if empty else "BANK_READ_FAILED")
         except (RustProcessorError, OSError):
             findings.add("ERROR", "PROCESSOR_FAILED")
         except PipelineError:

@@ -1,9 +1,7 @@
 """HTML endpoints share the same tenant-scoped warehouse services as the REST API."""
 
-from adapter import bank_upload
 from adapter.bank_client import BankClient, BankClientError
 from adapter.models import LoanType, Portfolio, SyncRun, WarehouseState
-from adapter.warehouse import reporting, service
 from django.db import DatabaseError
 from django.http import HttpResponse, HttpResponseNotAllowed
 from django.middleware.csrf import rotate_token
@@ -12,7 +10,10 @@ from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from . import access, presentation
+from adapter import bank_upload
+from adapter.warehouse import reporting, service
+
+from . import access, mappings, presentation
 
 NAV = (
     ("overview", "Overview", "grid"),
@@ -75,6 +76,8 @@ def _single(mapping, allowed):
 
 def _valid_request(request, screen):
     if request.method == "GET":
+        if screen == "history" and request.GET:
+            return _single(request.GET, {"view", "before"}) and request.GET.get("view") == "mappings"
         allowed = {"kind", "after", "version", "plan"} if screen == "records" else set()
         return _single(request.GET, allowed)
     if request.GET:
@@ -164,6 +167,8 @@ def _page(request, portfolio, screen):
             ctx.update(presentation.records(state, request.GET))
     elif screen == "profile" and state:
         ctx.update(presentation.profile(state))
+    elif screen == "history" and request.GET.get("view") == "mappings":
+        ctx.update(mappings.mapping_page(portfolio, request.GET.get("before")))
     elif screen == "history":
         runs = portfolio.sync_runs.order_by("-started_at", "-pk")[:20]
         ctx["history"] = [(run, presentation.issues(run)) for run in runs]
@@ -196,6 +201,8 @@ def workspace(request, loan_type, screen):
         return _sync(request, portfolio)
     try:
         return _page(request, portfolio, screen)
+    except mappings.InvalidPage:
+        return failure("Invalid page. Reopen AI mappings.", 400)
     except reporting.BadCursor:
         return failure("Invalid page. Reopen Records.", 400)
     except reporting.VersionChanged:

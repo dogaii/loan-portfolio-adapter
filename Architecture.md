@@ -64,3 +64,9 @@ Rust and checks payment references against the candidate loans. The current
 portfolio changes only after both files pass validation. See the
 [normalization rules](docs/VALIDATION_RULES.md) and
 [warehouse design and operator commands](docs/WAREHOUSE.md).
+
+## Optional status review during sync
+
+The shared sync service can wrap the Rust processor for one locked portfolio. The default path has no LLM dependency. With explicit opt-in, a single eligible unknown status can receive a suggestion from local Ollama. A field-specific code check and a second Rust pass precede the existing staging, reconciliation and atomic publication checks. All bank and model calls happen outside the publication transaction.
+
+The adapter records decisions in `StatusReview` under `SyncRun`. Bank and loan type come from the run's portfolio. The history screen applies that same scope from the authenticated session. Audit history includes failed attempts, but only successful publications can supply reusable codes. A 24-hour limit, the model and policy version, the field and the normalized label bound reuse. No cached code bypasses Rust. See [AI normalization](docs/AI_NORMALIZATION.md) for failure handling and privacy.

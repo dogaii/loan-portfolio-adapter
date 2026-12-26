@@ -2,7 +2,16 @@
 {% block heading %}Sync history{% endblock %}
 {% block page %}
 <section class="panel gap">
-  <h2>Recent attempts</h2>
+  <div class="spread">
+    <h2>{% if mapping_mode %}Status decisions{% else %}Recent attempts{% endif %}</h2>
+    <nav class="switch" aria-label="History views">
+      <a href="{% url 'dashboard:screen' kind 'history' %}" {% if not mapping_mode %}aria-current="page"{% endif %}>Sync runs</a>
+      <a href="?view=mappings" {% if mapping_mode %}aria-current="page"{% endif %}>AI mappings</a>
+    </nav>
+  </div>
+  {% if mapping_mode %}
+    {% include "dashboard/mappings.html" %}
+  {% else %}
   <p class="muted">Up to 20 runs. Auto means the polling worker started the run. A skipped run leaves published data unchanged.</p>
   {% for run,items in history %}
     <details class="run" {% if forloop.first %}open{% endif %}>
@@ -15,5 +24,6 @@
       {% if items %}{% include "dashboard/issues.html" with items=items %}{% endif %}
     </details>
   {% empty %}<p>No sync attempts yet.</p>{% endfor %}
+  {% endif %}
 </section>
 {% endblock %}

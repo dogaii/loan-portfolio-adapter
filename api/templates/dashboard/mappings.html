@@ -1,0 +1,33 @@
+{% if decisions %}
+  <p class="muted">Rust checks each proposed code. Only successful runs publish data. Labels outside the approved vocabulary stay hidden.</p>
+  <div class="scroll" role="region" aria-label="AI mapping history" tabindex="0">
+    <table class="review-table" aria-label="Status decisions">
+      <thead>
+        <tr><th scope="col">Source label</th><th scope="col">Assigned code</th><th scope="col">Decision</th><th scope="col">Input</th><th scope="col">Sync run</th><th scope="col">Reviewed</th></tr>
+      </thead>
+      <tbody>
+        {% for item in decisions %}
+        <tr>
+          <td data-label="Source label">{{ item.source }}</td>
+          <td data-label="Assigned code"><strong>{{ item.code }}</strong></td>
+          <td data-label="Decision">
+            <span class="badge {% if item.outcome == 'mapped' %}succeeded{% else %}running{% endif %}">{{ item.label }}</span>
+            <br><small>{{ item.method }}</small>
+          </td>
+          <td data-label="Input">{{ item.field }} status<br><small>Row {{ item.row_number }}</small></td>
+          <td data-label="Sync run">Run {{ item.run_id }} · v{{ item.run__source_version }}<br><small>{{ item.run__status|lower|capfirst }}</small></td>
+          <td data-label="Reviewed"><time datetime="{{ item.created_at|date:'c' }}">{{ item.created_at|date:"d M Y" }}<br><small>{{ item.created_at|date:"H:i:s T" }}</small></time></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <nav class="spread pagination" aria-label="Mapping pages">
+    {% if paged %}<a class="link" href="?view=mappings">Newest decisions</a>{% else %}<span class="muted">Newest first</span>{% endif %}
+    {% if older %}<a class="link" href="?view=mappings&amp;before={{ older|urlencode }}">Older decisions →</a>{% else %}<span class="muted">End of history</span>{% endif %}
+  </nav>
+{% else %}
+  <p>No status reviews for this portfolio yet.</p>
+  <p class="muted">When local AI is enabled, only unrecognized loan and installment statuses appear here. Statuses resolved by Rust skip this step.</p>
+  {% if paged %}<a class="link" href="?view=mappings">Newest decisions</a>{% endif %}
+{% endif %}

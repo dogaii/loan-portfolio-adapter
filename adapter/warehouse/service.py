@@ -9,6 +9,7 @@ from ..bank_client import BankClient, BankClientError
 from ..bank_pipeline import PipelineError
 from ..models import Portfolio
 from ..normalizers.rust_processor import RustProcessor, RustProcessorError
+from .ai_review import processor_for_sync
 from .models import StagedLoan, StagedPayment, SyncRun, WarehouseState
 from .publish import PublicationError, finish, publish
 from .staging import Findings, reconcile, stage_rows
@@ -74,7 +75,8 @@ def _process(run, findings, page_size, expected_version):
         if snapshot.loan_count == 0:
             findings.add("ERROR", "EMPTY_LOANS")
             return
-        stage_rows(run, bank, snapshot, RustProcessor(), findings, page_size)
+        processor = processor_for_sync(run, RustProcessor())
+        stage_rows(run, bank, snapshot, processor, findings, page_size)
 
     # An incomplete staging set could create misleading orphan reports.
     if run.errors:

@@ -1,0 +1,7 @@
+{% extends "dashboard/layout.html" %}
+{% block body %}<main class="auth"><section class="sign-in panel">
+{% include "dashboard/brand.html" %}
+<h1>New version available</h1>
+<p>The portfolio changed while you were reading it. Open the latest version to continue.</p>
+<a class="primary" href="{% url 'dashboard:screen' kind screen %}">Open latest version</a>
+</section></main>{% endblock %}

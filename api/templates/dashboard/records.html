@@ -1,0 +1,36 @@
+{% extends "dashboard/base.html" %}
+{% block heading %}Records{% endblock %}
+{% block page %}
+<section class="panel gap">
+  <div class="spread">
+    <nav class="switch" aria-label="Record type">
+      <a href="?kind=LOAN" {% if dataset == "LOAN" %}aria-current="page"{% endif %}>Loans</a>
+      <a href="?kind=PAYMENT" {% if dataset == "PAYMENT" %}aria-current="page"{% endif %}>Installments</a>
+    </nav>
+    <span class="muted"><span data-number>{{ total }}</span> records · v{{ state.version }}</span>
+  </div>
+  {% if selected %}<p>Loan {{ selected }} · <a class="inline-link" href="?kind=PAYMENT">Show all installments</a></p>{% endif %}
+  <div class="scroll">
+    <table>
+      <thead><tr>{% for name in titles %}<th>{{ name }}</th>{% endfor %}<th>Details</th></tr></thead>
+      <tbody>
+      {% for row in rows %}
+        <tr>{% for cell in row.cells %}<td>{{ cell|date:"Y-m-d"|default:cell }}</td>{% endfor %}
+          <td><div class="flex"><button type="button" data-row="record-{{ forloop.counter }}" class="link">View</button>{% if row.plan %}<a class="link" href="?kind=PAYMENT&amp;plan={{ row.plan|urlencode }}">Plan</a>{% endif %}</div></td>
+        </tr>
+      {% empty %}<tr><td colspan="6">No records in this version.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% for row in rows %}
+    <dialog class="panel" id="record-{{ forloop.counter }}" aria-label="Record details">
+      <div class="spread"><h2>Record details</h2><form method="dialog"><button>Close</button></form></div>
+      <dl>{% for title,value in row.details %}<div><dt>{{ title }}</dt><dd>{{ value|date:"Y-m-d"|default:value|default_if_none:"—" }}</dd></div>{% endfor %}</dl>
+    </dialog>
+  {% endfor %}
+  <div class="spread pagination">
+    <a href="?kind={{ dataset }}{% if first_token %}&amp;plan={{ first_token|urlencode }}{% endif %}" class="link">First page</a>
+    {% if cursor %}<a class="link" href="?kind={{ dataset }}&amp;version={{ state.version }}&amp;{% if first_token %}plan{% else %}after{% endif %}={{ cursor|urlencode }}">Next page →</a>{% else %}<span class="muted">End of records</span>{% endif %}
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,22 @@
+{% extends "dashboard/layout.html" %}
+{% block title %}Sign in{% endblock %}
+{% block body %}
+<main class="auth">
+  <section class="sign-in panel">
+    {% include "dashboard/brand.html" %}
+    <div>
+      <h1>Portfolio sign in</h1>
+      <p class="muted">Use your bank’s adapter API key to open its portfolios.</p>
+    </div>
+    <form method="post" action="{% url 'dashboard:login' %}" class="stack">
+      {% csrf_token %}
+      <label for="api_key">Adapter API key</label>
+      <input id="api_key" name="api_key" type="password" autocomplete="off" spellcheck="false"
+             maxlength="512" placeholder="Paste your key" required autofocus>
+      {% if invalid %}<p role="alert" class="notice error">Key not recognized. Check that your adapter key is active.</p>{% endif %}
+      <button class="primary" type="submit">Sign in {% include "dashboard/icon.html" with icon="arrow" %}</button>
+    </form>
+    <small class="muted flex">{% include "dashboard/icon.html" with icon="shield" %} Access is limited to one bank.</small>
+  </section>
+</main>
+{% endblock %}

@@ -1,0 +1,46 @@
+{% extends "dashboard/base.html" %}
+{% block heading %}Field profile{% endblock %}
+{% block page %}
+<section class="panel gap">
+  <h2>Portfolio totals</h2>
+  <div class="totals">
+    <div><span class="muted">Original loan amount</span><strong>{{ totals.original|default_if_none:"—" }}</strong></div>
+    <div><span class="muted">Outstanding principal</span><strong>{{ totals.remaining|default_if_none:"—" }}</strong></div>
+  </div>
+  <p class="muted">Source amounts. No currency was specified. Statistics exclude missing values and use population standard deviation.</p>
+</section>
+<nav class="flex" aria-label="Profile sections"><a class="link" href="#loans">Loans ↓</a><a class="link" href="#payments">Installments ↓</a></nav>
+{% for group in groups %}
+<section class="panel gap profile" id="{{ group.key }}">
+  <div class="spread"><h2>{{ group.name }}</h2><span class="muted"><span data-number>{{ group.count }}</span> rows · v{{ state.version }}</span></div>
+  {% if group.count %}
+    <h3>Numeric fields</h3>
+    <div class="scroll"><table>
+      <thead><tr><th>Field</th><th>Min</th><th>Max</th><th>Mean</th><th>Std. dev.</th></tr></thead>
+      <tbody>{% for field in group.numeric %}<tr>
+        <td>{{ field.title }}</td><td>{{ field.min|default_if_none:"—" }}</td><td>{{ field.max|default_if_none:"—" }}</td>
+        <td>{{ field.avg|default_if_none:"—" }}</td><td>{{ field.stddev|default_if_none:"—" }}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    <h3>Categorical fields</h3>
+    <div class="scroll"><table>
+      <thead><tr><th>Field</th><th>Unique values</th><th>Most frequent</th><th>Occurrences</th></tr></thead>
+      <tbody>{% for field in group.categorical %}<tr>
+        <td>{{ field.title }}</td><td>{{ field.unique_count }}</td>
+        <td>{{ field.most_frequent|default_if_none:"—" }}</td><td>{{ field.most_frequent_count }}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    <details class="missing" open>
+      <summary>Missing values · all {{ group.fields|length }} fields</summary>
+      <div class="scroll"><table>
+        <thead><tr><th>Field</th><th>Type</th><th>Missing rows</th><th>Missing %</th></tr></thead>
+        <tbody>{% for field in group.fields %}<tr>
+          <td>{{ field.title }}</td><td>{{ field.type|capfirst }}</td><td>{{ field.missing_count }}</td>
+          <td><meter min="0" max="100" value="{{ field.missing_pct }}" aria-label="{{ field.title }} missing percentage"></meter>{{ field.missing_pct }}%</td>
+        </tr>{% endfor %}</tbody>
+      </table></div>
+    </details>
+  {% else %}<p class="muted">There are no {{ group.name|lower }} to profile.</p>{% endif %}
+</section>
+{% endfor %}
+{% endblock %}

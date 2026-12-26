@@ -1,0 +1,25 @@
+{% extends "dashboard/base.html" %}
+{% block heading %}Data health{% endblock %}
+{% block page %}
+{% if latest_problems or problems %}
+<div class="switch issue-switch" hidden role="group" aria-label="Issue severity">
+  <button type="button" data-severity="all" aria-pressed="true">All</button>
+  <button type="button" data-severity="error" aria-pressed="false">Errors</button>
+  <button type="button" data-severity="warning" aria-pressed="false">Warnings</button>
+</div>
+{% endif %}
+{% if latest.status == "FAILED" %}
+<section class="panel gap"><h2>Rejected attempt</h2>
+{% include "dashboard/issues.html" with items=latest_problems %}</section>{% endif %}
+<section class="panel gap">
+  <div class="spread">
+    <h2>Active portfolio{% if state %} · v{{ state.version }}{% endif %}</h2>
+    {% if published %}<span class="muted"><span data-number>{{ warning_count }}</span> warnings · <span data-number>{{ error_count }}</span> errors</span>{% endif %}
+  </div>
+  {% if published %}
+    <p class="muted">Counts refer to issues. One row can trigger multiple warnings. Expand a check to see available sample rows.</p>
+    {% include "dashboard/issues.html" with items=problems %}
+  {% else %}<p class="muted">No validation summary available.</p>{% endif %}
+</section>
+<a class="link" href="{% url 'dashboard:screen' kind 'history' %}">Review previous attempts →</a>
+{% endblock %}

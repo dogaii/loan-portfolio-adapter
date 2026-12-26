@@ -1,0 +1,16 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>{% block title %}Portfolio workspace{% endblock %} · TeamSec</title>
+  <link rel="stylesheet" href="{% static 'dashboard/app.css' %}">
+  <script src="{% static 'dashboard/app.js' %}" defer></script>
+</head>
+<body>
+{% include "dashboard/icons.html" %}
+{% block body %}{% endblock %}
+</body>
+</html>

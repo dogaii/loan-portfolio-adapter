@@ -1,0 +1,72 @@
+{% extends "dashboard/layout.html" %}
+{% block title %}{{ bank }} · {{ kind|capfirst }}{% endblock %}
+{% block body %}
+<a href="#content" class="skip">Skip to content</a>
+<div class="shell">
+  <aside class="rail">
+    {% include "dashboard/brand.html" %}
+    <nav aria-label="Workspace">
+      {% for route, label, symbol in nav %}
+        {% if forloop.first %}<p class="eyebrow">Portfolio</p>{% endif %}
+        {% if route == "upload" %}<p class="eyebrow">Data transfer</p>{% endif %}
+        <a href="{% url 'dashboard:screen' kind route %}" {% if screen == route %}aria-current="page"{% endif %}>
+          {% include "dashboard/icon.html" with icon=symbol %}{{ label }}
+        </a>
+      {% endfor %}
+    </nav>
+    <div class="bank">
+      <span class="flex">{% include "dashboard/icon.html" with icon="bank" %}{{ bank }}</span>
+      <form action="{% url 'dashboard:logout' %}" method="post">
+        {% csrf_token %}<button class="signout" type="submit" aria-label="Sign out" title="Sign out">{% include "dashboard/icon.html" with icon="exit" %}<span>Sign out</span></button>
+      </form>
+    </div>
+  </aside>
+  <main id="content" class="workspace">
+    <header class="spread head">
+      <div>
+        <h1>{% block heading %}Portfolio overview{% endblock %}</h1>
+        <div class="meta muted"><span class="dot {% if not state %}empty{% endif %}"></span>{{ kind|capfirst }} loans · {% if state %}v{{ state.version }} active{% else %}No active version{% endif %}</div>
+      </div>
+      <div class="tools flex">
+        <nav class="switch" aria-label="Loan type">
+          <a href="{% url 'dashboard:screen' 'commercial' screen %}" {% if kind == 'commercial' %}aria-current="page"{% endif %}>Commercial</a>
+          <a href="{% url 'dashboard:screen' 'retail' screen %}" {% if kind == 'retail' %}aria-current="page"{% endif %}>Retail</a>
+        </nav>
+        <form action="{% url 'dashboard:screen' kind 'sync' %}" method="post" data-busy="Syncing…">
+          {% csrf_token %}
+          <button type="submit" class="primary">{% include "dashboard/icon.html" with icon="sync" %}Sync</button>
+        </form>
+      </div>
+    </header>
+    <p class="notice" role="status" id="busy" hidden></p>
+    {% if receipt and receipt.status == 'SKIPPED' %}
+      <div class="notice success" role="status">Already up to date. No records were added.</div>
+    {% elif receipt and receipt.status == 'SUCCEEDED' %}
+      <div class="notice success" role="status">Sync completed. Version {{ receipt.source_version }} was published.</div>
+    {% elif receipt and receipt.status == 'FAILED' and receipt.pk != latest.pk %}
+      <div class="notice error">Your sync failed. See <a href="{% url 'dashboard:screen' kind 'history' %}">Sync history</a> for subsequent attempts.</div>
+    {% endif %}
+    {% if latest.status == 'FAILED' %}
+      <div class="notice error" role="alert">
+        <strong>Last sync failed{% if latest.source_version %} · v{{ latest.source_version }}{% endif %}.</strong>
+        {% if state %}Version {{ state.version }} is still active. Its data and statistics were preserved.{% else %}No portfolio has been published.{% endif %}
+        {% if latest_problems %}{{ latest_problems.0.name }}.{% endif %}
+        <a href="{% url 'dashboard:screen' kind 'history' %}">Review attempt</a>
+      </div>
+    {% elif latest.status == 'RUNNING' %}
+      <div class="notice" role="status">Sync in progress. <a href="{% url 'dashboard:screen' kind 'history' %}">Check status</a></div>
+    {% endif %}
+    {% if not state and screen != 'upload' and screen != 'history' and screen != 'health' %}
+    <section class="panel gap empty-state">
+      <h2>No {{ kind }} data yet</h2>
+      <p class="muted">Upload a pair of CSV files or sync an existing bank version.</p>
+      <a class="primary" href="{% url 'dashboard:screen' kind 'upload' %}">Upload CSV</a>
+    </section>
+    {% else %}{% block page %}{% endblock %}{% endif %}
+    <footer class="spread">
+      <span>{% if state %}Last published {{ state.synced_at|date:"d M Y, H:i T" }}{% else %}Awaiting first publication{% endif %}</span>
+      {% if latest %}<a href="{% url 'dashboard:screen' kind 'history' %}">{{ latest.trigger|lower|capfirst }} sync · {{ latest.status|lower|capfirst }}</a>{% endif %}
+    </footer>
+  </main>
+</div>
+{% endblock %}

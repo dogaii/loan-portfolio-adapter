@@ -1,0 +1,36 @@
+{% extends "dashboard/base.html" %}
+{% block heading %}Upload CSV{% endblock %}
+{% block page %}
+{% if received %}
+  <div class="notice success" role="status">Bank accepted version {{ received }}.
+    {% if state.version == received %}It is already active.{% else %}Select Sync to check the latest bank version, or wait for the polling worker if it is running.{% endif %}
+  </div>
+{% endif %}
+{% if upload_error %}<div class="notice error" role="alert">{{ upload_error }}</div>{% endif %}
+{% if offline %}
+  <div class="notice error">The bank service is unavailable. Start the bank service or check the bank credentials. <a href="{% url 'dashboard:screen' kind 'upload' %}">Retry</a></div>
+{% else %}
+<section class="panel gap">
+  <div class="spread"><h2>{% if source %}Update bank files{% else %}First bank upload{% endif %}</h2><span class="badge">{{ bank }} · {{ kind|capfirst }}</span></div>
+  <p class="muted">Bank version {% if source %}v{{ source.version }}{% else %}—{% endif %} · Warehouse {% if state %}v{{ state.version }}{% else %}not published{% endif %}</p>
+  <p>Send both files together. An upload creates a bank version. Only a successful sync replaces the active warehouse portfolio.</p>
+  <form method="post" enctype="multipart/form-data" data-busy="Sending both files to the bank…" class="upload stack">
+    {% csrf_token %}
+    <input type="hidden" name="expected" value="{{ source.version|default:'0' }}">
+    <div class="files">
+      <label>Loan file<input type="file" name="loans" accept=".csv" required></label>
+      <label>Payment plan<input type="file" name="payments" accept=".csv" required></label>
+    </div>
+    <small class="muted">Semicolon-separated CSV · UTF-8 · Up to 200 MB per file.</small>
+    <label>Rates without a unit
+      <select name="unit" required>
+        <option value="PERCENT_POINTS" {% if source.bare_rate_unit == 'PERCENT_POINTS' %}selected{% endif %}>Percentage points (18.5 means 18.5%)</option>
+        <option value="FRACTION" {% if source.bare_rate_unit == 'FRACTION' %}selected{% endif %}>Fraction (0.185 means 18.5%)</option>
+      </select>
+    </label>
+    <label class="confirm"><input type="checkbox" name="confirm" value="yes" required>Both files belong to {{ bank }} · {{ kind|capfirst }} loans.</label>
+    <button class="primary" type="submit">{% include "dashboard/icon.html" with icon="upload" %}{% if source %}Update bank files{% else %}Upload to bank{% endif %}</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

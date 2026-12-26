@@ -1,0 +1,43 @@
+{% extends "dashboard/base.html" %}
+{% block page %}
+<div class="metrics">
+  <a class="metric panel" href="{% url 'dashboard:screen' kind 'records' %}"><span>{% include "dashboard/icon.html" with icon="bank" %}Loans</span><strong data-number>{{ state.loan_count }}</strong></a>
+  <a class="metric panel" href="{% url 'dashboard:screen' kind 'records' %}?kind=PAYMENT"><span>{% include "dashboard/icon.html" with icon="calendar" %}Installments</span><strong data-number>{{ state.payment_count }}</strong></a>
+  <a class="metric panel clear" href="{% url 'dashboard:screen' kind 'health' %}"><span>{% include "dashboard/icon.html" with icon="shield" %}Blocking errors</span><strong data-number>{{ error_count|default_if_none:"—" }}</strong></a>
+  <a class="metric panel caution" href="{% url 'dashboard:screen' kind 'health' %}"><span>{% include "dashboard/icon.html" with icon="warning" %}Warnings</span><strong data-number>{{ warning_count|default_if_none:"—" }}</strong></a>
+</div>
+<div class="charts">
+  <section class="panel gap schedule">
+    <div class="spread">
+      <div><h2>Scheduled installments</h2><p id="point" class="muted"></p></div>
+      {% if calendar %}<select id="year" aria-label="Schedule year">{% for y in calendar %}<option {% if y == selected_year %}selected{% endif %}>{{ y }}</option>{% endfor %}</select>{% endif %}
+    </div>
+    {% if calendar %}
+      {{ calendar|json_script:"schedule" }}
+      <div class="plot" id="plot"></div>
+      <details class="monthly"><summary>Monthly counts</summary>
+        {% for year, counts in calendar.items %}
+          <div data-year="{{ year }}"><h3>{{ year }}</h3>
+            <ol>{% for number in counts %}<li>Month {{ forloop.counter }} <b data-number>{{ number }}</b></li>{% endfor %}</ol>
+          </div>
+        {% endfor %}
+      </details>
+    {% else %}<p class="muted">No installments in this version.</p>{% endif %}
+  </section>
+  <section class="panel gap aging">
+    <h2>Past-due status</h2>
+    <div class="ring" data-current="{{ current }}" data-total="{{ state.loan_count }}">
+      <div><strong>{{ current_pct }}%</strong><small>Current</small></div>
+    </div>
+    <div class="legend">
+      <div class="spread"><span>Current</span><b data-number>{{ current }}</b></div>
+      <div class="spread"><span>Past due</span><b data-number>{{ late }}</b></div>
+    </div>
+  </section>
+</div>
+<section class="panel gap">
+  <div class="spread"><h2>Data health</h2><a class="link" href="{% url 'dashboard:screen' kind 'health' %}">All checks {% include "dashboard/icon.html" with icon="arrow" %}</a></div>
+  {% if not published %}<p class="muted">Validation summary unavailable for this version.</p>
+  {% else %}{% include "dashboard/issues.html" with items=problems|slice:":4" %}{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,19 @@
+{% extends "dashboard/base.html" %}
+{% block heading %}Sync history{% endblock %}
+{% block page %}
+<section class="panel gap">
+  <h2>Recent attempts</h2>
+  <p class="muted">Up to 20 runs. Auto means the polling worker started the run. A skipped run leaves published data unchanged.</p>
+  {% for run,items in history %}
+    <details class="run" {% if forloop.first %}open{% endif %}>
+      <summary>
+        <span>{{ run.started_at|date:"d M Y, H:i:s T" }}</span>
+        <span>{{ run.trigger|lower|capfirst }} · {% if run.source_version %}v{{ run.source_version }}{% else %}No version{% endif %}</span>
+        <b class="badge {{ run.status|lower }}">{{ run.status|lower|capfirst }}</b>
+      </summary>
+      <p class="muted">Run {{ run.pk }} · Read <span data-number>{{ run.loan_count }}</span> loans and <span data-number>{{ run.payment_count }}</span> installments.</p>
+      {% if items %}{% include "dashboard/issues.html" with items=items %}{% endif %}
+    </details>
+  {% empty %}<p>No sync attempts yet.</p>{% endfor %}
+</section>
+{% endblock %}

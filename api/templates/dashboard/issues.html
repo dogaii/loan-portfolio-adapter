@@ -1,0 +1,15 @@
+<div class="issues">
+{% for issue in items %}
+  <details class="issue {{ issue.severity|lower }}">
+    <summary>
+      <span>{% include "dashboard/icon.html" with icon="warning" %}{{ issue.name }}</span>
+      <small>{{ issue.severity }}</small><b data-number>{{ issue.count }}</b>
+    </summary>
+    <div class="issue-body">
+      <code>{{ issue.code }}</code>
+      {% for sample in issue.samples %}<p>{{ sample }}</p>{% endfor %}
+      <p>{% if issue.severity == "Warning" %}This check allows publication. Review the original values at the bank.{% else %}This issue prevented publication.{% endif %}</p>
+    </div>
+  </details>
+{% empty %}<p class="muted">No validation issues recorded.</p>{% endfor %}
+</div>

@@ -1,162 +1,219 @@
-# TeamSec Financial Data Integration Adapter
+# TeamSec · Loan portfolio adapter
 
-A financial data integration system that collects,
-normalizes, validates and stores bank loan portfolio data.
+Two Django services exchange versioned loan and payment data over HTTP. Rust normalizes each batch. PostgreSQL publishes a replacement only when the **whole portfolio** passes validation. A rejected upload can be inspected while the last valid data stays available.
 
-## Technology Stack
+| Start here | What you can do |
+| --- | --- |
+| [Local setup](#local-setup) | Start from a fresh checkout with no private data |
+| [Demo](#demo) | Replace 1,000 loans with 2,000 and check the totals |
+| [REST examples](#rest-examples) | Trigger a sync, read records and inspect the field profile |
+| [Tests](#tests) | Run both Django suites, Rust tests and optional benchmarks |
+| [Architecture](Architecture.md) | Trace one update, the locks, the data model and failure handling |
 
-- Python
-- Django
-- Django REST Framework
-- Rust
-- PostgreSQL
-- Docker Compose
+## Tenant isolation
 
-## Development Setup
+One PostgreSQL server hosts two databases. The bank simulator owns `bank_db`. The adapter owns `warehouse_db` and reads the bank only through HTTP. Each service has its own database login and set of API keys.
 
-1. Create and activate a Python virtual environment.
-2. Install dependencies with:
+The warehouse uses **shared tables with a portfolio per (tenant, loan type)**. Three tenants (`BANK001`, `BANK002`, `BANK003`) each have `RETAIL` and `COMMERCIAL` portfolios. This keeps one schema and migration path for all six portfolios. The trade-off is that every query, cache lookup and update must stay in scope. The authenticated key identifies the bank. A conflicting `tenant_id` is refused. The selected loan type narrows the operation to one portfolio. [Isolation and failure handling](Architecture.md#isolation-and-credentials) explains the controls and their limits.
 
-   pip install -r requirements.txt
+## Local setup
 
-3. Create a private .env file using .env.example
-   and generate unique secret values.
+The reference run used macOS on Apple Silicon, Python 3.14.5, Rust and Cargo 1.93.0, Docker Compose and PostgreSQL 17. Use Bash or Zsh. Start Docker and open a terminal at the repository root. The commands below assume a **fresh checkout and a new local database volume**. For a configured checkout, reuse your environment, databases and keys and go to [Run the services](#run-the-services).
 
-4. Start PostgreSQL:
-
-   docker compose up -d postgres
-
-5. Apply migrations:
-
-   python manage.py migrate
-   python external_bank/manage.py migrate
-
-6. Build the Rust processor:
-
-   cargo build --manifest-path rust_processor/Cargo.toml
-
-## Run the Application
-
-Main application:
-
-    python manage.py runserver 8000
-
-External bank service:
-
-    python external_bank/manage.py runserver 8001
-
-Run each service in a separate terminal.
-
-## Run Tests
-
-    pytest -q
-
-## Project Status
-
-Under development. Initial environment setup is complete.
-
-## Database Test Environment
-
-After starting PostgreSQL, create the dedicated test
-database user:
-
-    python scripts/setup_test_db.py
-
-Run the automated tests:
-
-    pytest -q
-
-Tests use a separate PostgreSQL database and do not
-modify application data.
-
-## External Bank Simulation
-
-The external bank is a separate Django REST Framework service that simulates a bank's loan portfolio system.
-
-### Features
-
-- Supports BANK001, BANK002 and BANK003.
-- Supports RETAIL and COMMERCIAL loan portfolios.
-- Uses tenant-specific API key authentication.
-- Stores raw CSV records in a separate PostgreSQL database.
-- Validates CSV structure and encoding.
-- Processes CSV records in batches of 1,000.
-- Publishes loan and payment files atomically.
-- Supports versioned snapshots and cursor-based pagination.
-- Preserves previous snapshots when an upload or update fails.
-
-### Running the External Bank
-
-From the project root:
-
-```bash
-python external_bank/manage.py runserver 8001
-```
-
-### Bank API Endpoints
-
-| Method | Endpoint         | Description                       |
-| ------ | ---------------- | --------------------------------- |
-| POST   | /bank/api/upload | Upload the initial portfolio      |
-| POST   | /bank/api/update | Publish a new portfolio version   |
-| GET    | /bank/api/latest | Retrieve latest snapshot metadata |
-| GET    | /bank/api/data   | Retrieve paginated raw records    |
-
-All endpoints require the `X-API-Key` header.
-
-Upload and update requests require `tenant_id`, `loan_type`, `loan_file` and `payment_file`.
-
-### Running External Bank Tests
-
-```bash
-cd external_bank
-python -m pytest -q
-cd ..
-```
-
-The external bank tests use a dedicated test database to avoid modifying existing bank data.
-
-### Storage Design
-
-The external bank retains historical snapshots so that the integration adapter can retrieve a consistent version during synchronization.
-
-Unlike the external bank, the integration adapter's data warehouse will retain only the latest successfully validated portfolio for each tenant and loan type.
-
-### File Handling
-
-The service enforces a 200 MB per-file upload limit and uses batched database inserts. Full-scale memory and performance benchmarks are planned as part of the acceptance tests.
-
-## Optional local AI for status labels
-
-The adapter runs without an LLM by default. Rust handles known statuses and missing fields. If a row has a single unknown loan or installment status, an opt-in local model can suggest a code. The adapter accepts only a certain answer from the field's enum and asks Rust to validate the row again. An unresolved status blocks publication and preserves the previous portfolio.
-
-**Privacy.** Only a reviewed category label is inserted into the local model's input. The field selects a fixed instruction and output schema. No bank identifier, customer or loan information, amounts, raw rows or API keys go to the model. Unapproved text is blocked and redacted. The adapter uses a loopback address and disables proxies and redirects. The model download requires internet access. Inference does not require an external AI service.
-
-Apply the adapter migration and build the Rust release executable. The automated tests use a mocked LLM and need no model download.
+### 1. Install dependencies
 
 ```sh
-python manage.py migrate adapter
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pip check
 cargo build --release --locked --manifest-path rust_processor/Cargo.toml
-python -m pytest -q tests/test_ai_status.py tests/test_ai_sync.py
 ```
 
-To try the optional feature, install Ollama. Start a local server if one is not already running.
+Django serves the templates, CSS and JavaScript. There is no frontend build. The standard sync and test paths work without Ollama. Rebuild the release binary after editing Rust.
+
+### 2. Configure the local environment
+
+Generate a different random value for each secret. This reads the tracked example and refuses to overwrite `.env`. Keep the resulting file private. The database host is `127.0.0.1` and port `5433` maps to PostgreSQL port `5432` in Docker.
 
 ```sh
-OLLAMA_NO_CLOUD=1 OLLAMA_HOST=127.0.0.1:11434 ollama serve
+(
+  umask 077
+  python - <<'PY'
+from pathlib import Path
+from secrets import token_hex
+import re
+
+values = {
+    "DB_HOST": "127.0.0.1", "DB_PORT": "5433",
+    "BANK_DB_NAME": "bank_db", "BANK_DB_USER": "bank_user",
+    "WAREHOUSE_DB_NAME": "warehouse_db", "WAREHOUSE_DB_USER": "warehouse_user",
+    "TEST_DB_USER": "warehouse_test_user",
+}
+for name in ("DJANGO_SECRET_KEY", "BANK_DJANGO_SECRET_KEY", "POSTGRES_PASSWORD",
+             "WAREHOUSE_DB_PASSWORD", "BANK_DB_PASSWORD", "TEST_DB_PASSWORD"):
+    values[name] = token_hex(32)
+template = Path(".env.example").read_text(encoding="utf-8-sig")
+names = re.findall(r"(?m)^[ \t]*(?:export[ \t]+)?([A-Z][A-Z0-9_]*)[ \t]*=", template)
+if set(names) != set(values) or len(names) != len(values):
+    raise SystemExit("Environment template changed. Review .env.example first.")
+with Path(".env").open("x", encoding="utf-8") as output:
+    for name in names:
+        print(f"{name}={values[name]}", file=output)
+PY
+)
 ```
 
-In another terminal, from the project root with the virtual environment active, fetch the model once. The synthetic integration check needs local Docker and the postgres:17 image. It creates and removes its own warehouse and uses simulated bank pages.
+### 3. Start PostgreSQL and prepare both databases
 
 ```sh
-OLLAMA_HOST=127.0.0.1:11434 ollama pull qwen3:4b-instruct
-python -m scripts.check_ai_sync --run
+docker compose up -d postgres
+docker compose exec -T postgres pg_isready -h 127.0.0.1 -U postgres -d postgres
 ```
 
-For an existing bank snapshot, start with a check. This example does not replace the published portfolio. It writes a run and any review decisions to the local warehouse.
+Wait for `accepting connections` and for the initialization script to finish. If the server is still starting, repeat the readiness check. The [database initializer](docker/postgres/init/01-create-databases.sh) runs only on a fresh volume. Editing `.env` later cannot reset passwords in an existing volume.
 
 ```sh
-TEAMSEC_AI_ENABLED=1 python manage.py sync_portfolio BANK001 RETAIL
+python manage.py migrate
+python external_bank/manage.py migrate
+python manage.py seed_tenants
+python external_bank/manage.py seed_bank
+python scripts/setup_test_db.py
 ```
 
-The check requires a RETAIL snapshot for BANK001. To enable the feature for dashboard syncs, set `TEAMSEC_AI_ENABLED=1` in the adapter server process. Enable the polling worker separately if desired. Leave it unset for the original Rust-only path. Review decisions under **Sync history → AI mappings**. The view also works with the feature switched off. Only a successful publication can seed the 24-hour, portfolio-specific cache. A permitted code can still be semantically wrong. Review unfamiliar bank terminology before enabling automatic publication. See [AI normalization](docs/AI_NORMALIZATION.md) for the full policy.
+The seed commands prepare the banks and portfolios. The last command prepares the test database user. Use the separate test credentials for tests.
+
+### 4. Generate local API keys once
+
+Run this once on a new installation. The subshell keeps permissions private and prevents overwriting existing keys. If interrupted, check which files were created before resuming. Empty key files cannot authenticate.
+
+```sh
+(
+  set -e
+  set -C
+  umask 077
+  mkdir -p local_data/api_keys local_data/bank_api_keys
+  for bank in BANK001 BANK002 BANK003; do
+    python manage.py create_api_key "$bank" > "local_data/api_keys/$bank.key"
+    test -s "local_data/api_keys/$bank.key"
+    python external_bank/manage.py create_bank_api_key "$bank" > "local_data/bank_api_keys/$bank.key"
+    test -s "local_data/bank_api_keys/$bank.key"
+  done
+)
+```
+
+Use `local_data/api_keys/` for the adapter API and dashboard. The adapter uses `local_data/bank_api_keys/` to talk to the simulator. Keep `.env`, keys, CSVs and benchmark outputs out of Git. Never put keys in URLs, screenshots or logs.
+
+## Run the services
+
+Start each process in its own terminal at the project root. Run `source .venv/bin/activate` in each new terminal. For later sessions, start PostgreSQL with `docker compose up -d postgres` first.
+
+| Process | Command | Purpose |
+| --- | --- | --- |
+| Bank | `python external_bank/manage.py runserver 127.0.0.1:8001` | Store raw snapshots and serve pages |
+| Adapter | `python manage.py runserver 127.0.0.1:8000` | Serve the dashboard and REST API |
+| Polling worker | `python manage.py poll_banks --interval 30` | Check all six portfolios, then wait 30 seconds and repeat |
+
+The bank client defaults to `http://127.0.0.1:8001`. Only set `BANK_API_ORIGIN` in the adapter or worker process if you deliberately move the bank to another trusted address.
+
+The worker runs independently. For a manual walkthrough, leave it stopped until after the demo. `python manage.py poll_banks --once --dry-run` checks metadata only. Omit `--dry-run` to perform one real sweep. See [automatic polling](docs/POLLING.md). Stop foreground processes with Ctrl+C. `docker compose stop postgres` keeps the local data.
+
+## Demo
+
+Use a **fresh, empty BANK001 Retail portfolio**. Do not use a portfolio whose active data you want to keep. Generating these synthetic files only writes to two new local folders. Reuse the folders on a second run. Both files use UTF-8 with semicolon delimiters.
+
+```sh
+python - <<'PY'
+from pathlib import Path
+from scripts.large_csv import layout, write_pair
+
+for rows, payment_bytes in ((1000, 1_010_500), (2000, 2_020_500)):
+    assert layout(payment_bytes)[0] == rows
+    folder = Path("local_data") / f"retail_{rows}"
+    write_pair(folder, payment_bytes)
+    print(folder)
+PY
+```
+
+1. Open [the dashboard](http://127.0.0.1:8000/dashboard/). On macOS, copy the adapter key with `pbcopy < local_data/api_keys/BANK001.key`, paste it into the login form and clear the clipboard with `pbcopy < /dev/null`.
+2. Select **Retail → Upload CSV**. From `local_data/retail_1000/`, select `retail_credit.csv` and `retail_payment_plan.csv`. Use **Percentage points**, confirm the bank and submit both files. Upload creates a bank version.
+3. Click **Sync**. The overview should show **1,000 loans and 12,000 installments**. Check **Records**, **Field profile** and **Data health**.
+4. Repeat the upload with the files from `local_data/retail_2000/` and sync again. Expect **2,000 loans and 24,000 installments**. Sync once more. **Sync history** should show `SKIPPED` for the same version.
+5. Switch to **Commercial**, then sign out and sign in with the BANK002 adapter key. Neither portfolio should show the BANK001 Retail rows. See the [dashboard guide](docs/DASHBOARD.md).
+
+With supplied data, pair `retail_credit_masked.csv` with `retail_payment_plan_masked.csv` or the corresponding `commercial_` files. Preserve the original headers. For a bare `0.185` select **Fraction** if the source means 18.5%. With **Percentage points** the stored rate would be `0.00185`. Masked values can break arithmetic relationships. Such warnings stay visible even after a successful import. See [validation rules](docs/VALIDATION_RULES.md).
+
+## REST examples
+
+These are adapter endpoints on port 8000. Use `X-API-Key` on every API request. Paths have no trailing slash. From the project root, after the demo, run the following example. The POST can replace the active data if the bank has a newer valid version. For read-only use, omit the POST and its print statement.
+
+```sh
+python - <<'PY'
+from pathlib import Path
+import requests
+
+scope = {"tenant_id": "BANK001", "loan_type": "RETAIL"}
+base = "http://127.0.0.1:8000/api/"
+with requests.Session() as api:
+    api.trust_env = False
+    api.headers["X-API-Key"] = Path("local_data/api_keys/BANK001.key").read_text().strip()
+
+    def call(method, route, **kwargs):
+        response = api.request(method, base + route, timeout=(3, 120),
+                               allow_redirects=False, **kwargs)
+        response.raise_for_status()
+        return response.json()
+
+    print(call("POST", "sync", json=scope)["status"])
+    page = call("GET", "data", params={**scope, "kind": "LOAN", "limit": 2})
+    print(page["version"], page["loan_count"], page["payment_count"])
+    profile = call("GET", "profiling", params={**scope, "version": page["version"]})
+    print(profile["loans"]["fields"]["original_loan_amount"])
+PY
+```
+
+| Adapter route | What to send or expect |
+| --- | --- |
+| `POST /api/sync` | JSON with `tenant_id` and `loan_type`. Returns the run status and active totals. |
+| `GET /api/data` | Both scope parameters plus `kind=LOAN` or `kind=PAYMENT`. Send `next_cursor` back as `after` until null. |
+| `GET /api/profiling` | Both scope parameters. Use the same `version` as the data page to avoid mixing publications. |
+| `GET /api/sync-runs` | Both scope parameters. Add `run_id` for a single attempt and issue examples. |
+
+In a fresh demo with the worker stopped and both versions already synced, the first two lines should read `SKIPPED` and `2 2000 24000`. The last line describes the original loan amount.
+
+A bad key returns 401. A different bank returns 403. On a stale read (409), restart from the first page. Validation failure (422) preserves the published portfolio. After a sync timeout, inspect history before retrying. See [response fields and errors](docs/WAREHOUSE_API.md).
+
+The simulator on port 8001 expects the matching **bank** key. Send `POST /bank/api/upload` for a first pair or `POST /bank/api/update` for a replacement. Both use multipart fields `tenant_id`, `loan_type`, `bare_rate_unit`, `loan_file` and `payment_file`. Read `GET /bank/api/latest` with the two scope parameters. Pin that version on `GET /bank/api/data` with `kind`, `limit` and the previous numeric cursor in `after` for later pages.
+
+## Tests
+
+Run these in the activated environment with PostgreSQL available, the test role prepared and the release binary built. The two Python suites use separate Django settings. Model calls are mocked in automated tests.
+
+```sh
+python manage.py check
+python external_bank/manage.py check
+python -m pytest -q tests
+(cd external_bank && python -m pytest -q tests)
+cargo test --locked --manifest-path rust_processor/Cargo.toml
+```
+
+For the focused schema check, run `python -m pytest -q tests/test_field_contract.py`. Its 12 tests exercise 453 cases across the four CSV schemas using the Rust release executable.
+
+### Optional benchmarks
+
+The [offline benchmark](docs/LARGE_FILES.md) generates synthetic inputs in `local_data/`. Run the offline command first and keep its two generated file pairs. The integration and recovery checks reuse those files and require a local Docker engine with the PostgreSQL 17 image. The full run needs several GiB of free space and can take more than ten minutes.
+
+| Command | Scope |
+| --- | --- |
+| `python -m scripts.benchmark_csv --run` | CSV and Rust validation, no bank writes |
+| `python -m scripts.benchmark_bank --smoke` | Smaller integration check using disposable PostgreSQL |
+| `python -m scripts.benchmark_bank --run --probe-limit` | Full import and replacement, rejected candidate and oversized file |
+| `python -m scripts.check_recovery --run` | Interrupted import and cleanup in a disposable warehouse |
+
+The [reference run](docs/BENCHMARK_RESULTS.md) published 198,019 loans and 2,376,228 installments using a 200,000,000-byte payment file plus a separate loan file. Adapter peak RSS was 61.47 MiB. One extra byte returned HTTP 413 at the bank. Memory and elapsed time vary by workload and hardware.
+
+## Optional local status mapping
+
+The default is Rust only. An opt-in local Ollama model (`qwen3:4b-instruct`) can interpret a single eligible unknown status. **The category label is the only CSV value sent to the model.** A label is sufficient to classify a status. Sending customer details, amounts or entire rows would expose unnecessary financial data. A fixed prompt and a reviewed vocabulary limit what the input can contain.
+
+To try it, follow [local setup and checks](docs/AI_NORMALIZATION.md), then run `TEAMSEC_AI_ENABLED=1 python manage.py sync_portfolio BANK001 RETAIL` on an existing snapshot. This check writes a run and any decisions without replacing the portfolio. To enable web or automatic sync, set the flag separately on the relevant server or worker process. Inspect **Sync history → AI mappings**. An uncertain, invalid or unavailable model leaves the unknown category as a blocking error. The demo above uses known labels and needs no model.

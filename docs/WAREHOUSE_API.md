@@ -79,7 +79,7 @@ Only a successful atomic publication replaces the current rows and advances the 
 | 500 | An unexpected failure. No third-party error message is returned to the caller. |
 | 502 or 503 | Source or processing failure, or an unavailable dependency |
 
-Validation examples expose a code, severity, row number, kind and field when available. They never include the source record. Run totals count rows read during that attempt. Do not add them to the active totals. For large files keep the independent polling worker running. A synchronous manual request can exceed the HTTP timeout. Check sync-runs before retrying. A 200 MB end-to-end benchmark remains a separate verification step.
+Validation examples expose a code, severity, row number, kind and field when available. They never include the source record. Run totals count rows read during that attempt. Do not add them to the active totals. For large files keep the independent polling worker running. A synchronous manual request can exceed the HTTP timeout. Check sync-runs before retrying. See the [200 MB integration results](BENCHMARK_RESULTS.md) for measured transfer times, memory use and rejection checks.
 
 ## Tests
 

@@ -40,4 +40,4 @@ Each successful run writes a new local `result-*.json` containing counts, sizes,
 
 ## Separate integration evidence
 
-This offline run stops before the bank connection. It does not establish that the bank endpoint, network, database writes or full synchronization can handle the limit. The integration benchmark must measure those separately, check active counts and profiles, exercise an oversized request and confirm that a rejected candidate leaves existing data unchanged. Keep these test files out of live demo portfolios.
+This offline run stops before the bank connection. It does not establish that the bank endpoint, network, database writes or full synchronization can handle the limit. The separate [integration benchmark](BENCHMARK_RESULTS.md) measured those stages, checked active counts and profiles, exercised an oversized request and confirmed that a rejected candidate left existing data unchanged. Keep these test files out of live demo portfolios.
